@@ -89,3 +89,31 @@ test('truncated or unsuccessful frames on failure keep the prompt uncertain and 
     await e.send({type:'DEBUG_STOP'});
   }
 });
+test('worker completes async Z9cAtf + iFxMud flow and ignores third-party Document iframes', async () => {
+  const e = setup();
+  await e.send({type:'DEBUG_START'});
+  await e.send({type:'DEBUG_SUBMIT', id:0, attempt:1, prompt:'a red apple', x:1, y:1});
+  // Third-party iframe Document load (e.g. reCAPTCHA) must not abort the run.
+  await e.event('Network.requestWillBeSent', {requestId:'recaptcha-doc', type:'Document', request:{url:'https://www.google.com/recaptcha/enterprise/anchor'}});
+  const zUrl = 'https://flow.google.com/_/FlowUi/data/batchexecute?rpcids=Z9cAtf&source-path=%2Fproject%2Ffixture';
+  const pUrl = 'https://flow.google.com/_/FlowUi/data/batchexecute?rpcids=iFxMud&source-path=%2Fproject%2Ffixture';
+  const zInner = [[[null,null,null,123,3,'HARBOR_SEAL',null,[null,22],[[['a red apple']]]]],null,[null,22],['ctx']];
+  const zBody = new URLSearchParams({'f.req': JSON.stringify([[['Z9cAtf', JSON.stringify(zInner), null, 'generic']]])}).toString();
+  await e.event('Network.requestWillBeSent', {requestId:'z-1', type:'Fetch', request:{method:'POST', url:zUrl, postData:zBody}});
+  assert.equal((await e.send({type:'DEBUG_CONFIRM', id:0, attempt:1})).ok, true);
+  const pendingPayload = [[['media-z-1','fixture','task',null,null,[null,null,null,null,null,null,null,null,[6],1],[[null,123,null,null,null,null,null,'a red apple',31,'',null,'',null,null,3]]]]];
+  await finish(e, 'z-1', ")]}'\n\n100\n" + JSON.stringify([['wrb.fr','Z9cAtf',JSON.stringify(pendingPayload),null,null,null,'generic']]));
+  assert.equal((await e.send({type:'DEBUG_POLL'})).results.length, 0);
+
+  const imgUrl = 'https://lh3.googleusercontent.com/asb/REAL_APPLE_IMAGE';
+  const donePayload = [[['media-z-1','fixture','task',null,null,[null,null,null,null,null,null,null,null,[3],1,imgUrl],[[null,123,null,null,null,null,null,'a red apple',31,'',null,'',null,imgUrl,3],null,[1376,768],null,null,[imgUrl]]]],1050];
+  await e.event('Network.requestWillBeSent', {requestId:'p-1', type:'Fetch', request:{method:'POST', url:pUrl}});
+  await finish(e, 'p-1', ")]}'\n\n100\n" + JSON.stringify([['wrb.fr','iFxMud',JSON.stringify(donePayload),null,null,null,'generic']]));
+  const state = await e.send({type:'DEBUG_POLL'});
+  assert.equal(state.fatal, '');
+  assert.equal(state.results.length, 1);
+  assert.equal(state.results[0].status, 'done');
+  assert.equal(state.results[0].mediaId, 'media-z-1');
+  assert.equal(state.results[0].src, imgUrl);
+  await e.send({type:'DEBUG_STOP'});
+});

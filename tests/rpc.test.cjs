@@ -73,3 +73,36 @@ test('schema failure and duplicate media IDs never become downloads',()=>{
   t.arm(1,1,'b');t.bind('b',F.request('b'));t.response('b',200,F.response('same'));
   assert.equal(t.poll().results[1].status,'uncertain');
 });
+test('async Z9cAtf submit + iFxMud poll resolves lh3.googleusercontent.com image',()=>{
+  const zUrl = 'https://flow.google.com/_/FlowUi/data/batchexecute?rpcids=Z9cAtf&source-path=%2Fproject%2Fp';
+  const pUrl = 'https://flow.google.com/_/FlowUi/data/batchexecute?rpcids=iFxMud&source-path=%2Fproject%2Fp';
+  assert.equal(P.imageRpc(zUrl), true);
+  assert.equal(P.pollRpc(pUrl), true);
+  const zInner = [[[null,null,null,123,3,'HARBOR_SEAL',null,[null,22],[[['a red apple']]]]],null,[null,22],['ctx']];
+  const zBody = new URLSearchParams({'f.req': JSON.stringify([[['Z9cAtf', JSON.stringify(zInner), null, 'generic']]])}).toString();
+  assert.equal(P.requestPrompt(zBody), 'a red apple');
+
+  const pendingPayload = [[['media-async-1','proj','task',null,null,[null,null,null,null,null,null,null,null,[6],1],[[null,123,null,null,null,null,null,'a red apple',31,'',null,'',null,null,3]]]]];
+  const pendingResp = ")]}'\n\n100\n" + JSON.stringify([['wrb.fr','Z9cAtf',JSON.stringify(pendingPayload),null,null,null,'generic']]);
+
+  const imgUrl = 'https://lh3.googleusercontent.com/asb/TEST_IMAGE_URL';
+  const pollPending = ")]}'\n\n100\n" + JSON.stringify([['wrb.fr','iFxMud',JSON.stringify(pendingPayload),null,null,null,'generic']]);
+  const donePayload = [[['media-async-1','proj','task',null,null,[null,null,null,null,null,null,null,null,[3],1,imgUrl],[[null,123,null,null,null,null,null,'a red apple',31,'',null,'',null,imgUrl,3],null,[1376,768],null,null,[imgUrl]]]],1050];
+  const pollDone = ")]}'\n\n100\n" + JSON.stringify([['wrb.fr','iFxMud',JSON.stringify(donePayload),null,null,null,'generic']]);
+
+  const t = new FlowRpcTracker(P);
+  t.arm(0, 1, 'a red apple');
+  assert.ok(t.bind('req-z', zBody));
+  t.response('req-z', 200, pendingResp);
+  assert.equal(t.poll().results.length, 0);
+  t.pollResponse(200, pollPending);
+  assert.equal(t.poll().results.length, 0);
+  t.pollResponse(200, pollDone);
+  const res = t.poll().results;
+  assert.equal(res.length, 1);
+  assert.equal(res[0].status, 'done');
+  assert.equal(res[0].mediaId, 'media-async-1');
+  assert.equal(res[0].src, imgUrl);
+  assert.equal(res[0].width, 1376);
+  assert.equal(res[0].height, 768);
+});

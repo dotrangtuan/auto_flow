@@ -18,16 +18,29 @@ const els = {
   start: $("start"),
   stop: $("stop"),
   rescan: $("rescan"),
+  testNotification: $("testNotification"),
+  notificationStatus: $("notificationStatus"),
   queue: $("queue"),
   progress: $("progress"),
   pfill: $("pfill"),
   conn: $("conn"),
   connText: $("connText"),
+  checkUpdate: $("checkUpdate"),
+  updateStatus: $("updateStatus"),
+  updateBanner: $("updateBanner"),
+  updateVersion: $("updateVersion"),
+  updateDate: $("updateDate"),
+  updateTitle: $("updateTitle"),
+  updateNotes: $("updateNotes"),
+  updateDownload: $("updateDownload"),
+  updateReleaseNotes: $("updateReleaseNotes"),
+  updateDismiss: $("updateDismiss"),
 };
 
 let running = false;
 let currentRun = null;
 let items = []; // [{prompt, status}]
+let latestUpdate = null;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -35,11 +48,13 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 function saveSettings() {
   chrome.storage.local.set({
     prompts: els.prompts.value,
+    firstPrompt: els.firstPrompt.value,
     folder: els.folder.value,
     serial: els.serial.checked,
     batchSize: els.concurrency.value,
     delayMin: els.delayMin.value,
     delayMax: els.delayMax.value,
+    delayDefaultsVersion: 1,
   });
 }
 async function loadSettings() {
@@ -47,9 +62,17 @@ async function loadSettings() {
   if (s.prompts != null) els.prompts.value = s.prompts;
   if (s.folder) els.folder.value = s.folder;
   if (s.serial != null) els.serial.checked = s.serial;
-  if (s.delayMin != null) els.delayMin.value = s.delayMin;
-  if (s.delayMax != null) els.delayMax.value = s.delayMax;
+  // Upgrade the old 0–0 default once. Later explicit 0–0 choices remain valid.
+  const legacyZero = !s.delayDefaultsVersion && s.delayMin != null && s.delayMax != null
+    && Number(s.delayMin) === 0 && Number(s.delayMax) === 0;
+  els.delayMin.value = String(legacyZero ? 1 : s.delayMin ?? 1);
+  els.delayMax.value = String(legacyZero ? 3 : s.delayMax ?? 3);
+  if (!s.delayDefaultsVersion) await chrome.storage.local.set({
+    delayMin: els.delayMin.value, delayMax: els.delayMax.value, delayDefaultsVersion: 1,
+  });
   els.concurrency.value = String(Math.min(10, Math.max(1, Number(s.batchSize) || 10)));
+  const first = Number(s.firstPrompt);
+  els.firstPrompt.value = String(Number.isInteger(first) && first >= 1 && first <= parsePrompts().length ? first : 1);
   refreshCount();
 }
 
@@ -114,7 +137,7 @@ async function checkConnection() {
     try {
       await chrome.scripting.executeScript({
         target: { tabId: tab.id },
-        files: ["content.js"],
+        files: ["notice.js", "content.js"],
       });
       await new Promise((r) => setTimeout(r, 400));
       resp = await sendToTab(tab.id, { type: "PING" });
@@ -235,6 +258,46 @@ function randDelay() {
 }
 
 // ---------- Fixed groups with a completion barrier and unlimited confirmed-failure retries ----------
+function updateResumeFromErrors(ctx) {
+  if (!ctx || currentRun !== ctx) return;
+  ctx.resumeFailures ||= new Set();
+  for (const item of ctx.queue.items) {
+    if (item.error && ['error', 'uncertain', 'retry_wait'].includes(item.status)) ctx.resumeFailures.add(item.id);
+    else if (item.generated && item.status !== 'error') ctx.resumeFailures.delete(item.id);
+  }
+  // Keep a failed prompt selected while its automatic retry is in flight.
+  const failed = ctx.queue.items.find(item => ctx.resumeFailures.has(item.id));
+  if (!failed && !ctx.autoResumeSet) return;
+  // serial is the original list position, including when this run starts at 41, etc.
+  const value = String(failed ? failed.serial : ctx.offset + 1);
+  ctx.autoResumeSet = !!failed;
+  if (els.firstPrompt.value === value) return;
+  els.firstPrompt.value = value;
+  // Persist just this field: never change the prompts or settings during a run.
+  chrome.storage.local.set({ firstPrompt: value });
+}
+async function notifyRunError(ctx, error, kind = 'stopped') {
+  const batchId = ctx?.batchId || crypto.randomUUID();
+  const key = `${batchId}:${kind}`;
+  const notice = { key, title: kind === 'download' ? 'Có ảnh chưa tải được' : 'Đã dừng gửi prompt', message: error };
+  const result = await sendToBg({ type: 'NOTIFY_RUN_ERROR', batchId, tabId: ctx?.tabId, error, kind });
+  if (!result?.ok) globalThis.FlowNotice?.show(result?.notice || notice);
+}
+async function testWindowsNotification() {
+  els.testNotification.disabled = true;
+  els.notificationStatus.textContent = 'Đang gửi thông báo thử…';
+  try {
+    const result = await sendToBg({ type: 'NOTIFY_RUN_ERROR', batchId: crypto.randomUUID(), kind: 'test',
+      error: 'auto_flow đã gửi thông báo ra màn hình máy tính. Khi hàng đợi dừng do lỗi, bạn sẽ nhận cảnh báo tại đây.' });
+    if (result?.ok && !result.systemUnavailable) {
+      els.notificationStatus.textContent = 'Đã gửi yêu cầu thông báo Windows. Nếu không thấy banner, bật thông báo cho Chrome và tắt Không làm phiền.';
+    } else {
+      els.notificationStatus.textContent = 'Không gửi được thông báo Windows. Kiểm tra quyền thông báo của Chrome/auto_flow.';
+      globalThis.FlowNotice?.show(result?.notice || { key: crypto.randomUUID(), title: 'Chưa gửi được thông báo thử',
+        message: 'Không kết nối được bộ thông báo. Tải lại tiện ích rồi thử lại.' });
+    }
+  } finally { els.testNotification.disabled = false; }
+}
 function lockSettings(locked) {
   [els.firstPrompt, els.prompts, els.folder, els.serial, els.concurrency, els.delayMin, els.delayMax, els.loadTxt, els.txtFile].forEach(e => e.disabled = locked);
   els.start.disabled = locked;
@@ -244,11 +307,13 @@ function lockSettings(locked) {
 async function run() {
   if (running) return;
   running = true; lockSettings(true);
+  globalThis.FlowNotice?.clear();
   const downloads = new Set();
   let ctx;
   try {
     const tab = await checkConnection();
-    if (!tab || !running) return;
+    if (!running) return;
+    if (!tab) { await notifyRunError(null, els.connText.textContent); return; }
     const list = parsePrompts();
     if (!list.length) throw new Error('Chưa có prompt nào.');
     const start = Number(els.firstPrompt.value || 1);
@@ -257,6 +322,7 @@ async function run() {
     }
     ctx = { offset: start - 1, tabId: tab.id, batchId: crypto.randomUUID(), queue: new FlowQueue(list.slice(start - 1), els.concurrency.value) };
     currentRun = ctx;
+    ctx.ownerPort = chrome.runtime.connect?.({ name: `auto-flow-run:${ctx.batchId}` });
     items = ctx.queue.items;
     for (const item of items) item.serial = start + item.id;
     renderQueue();
@@ -278,6 +344,7 @@ async function run() {
         if (!item || result.attempt !== item.attempts || !['submitting', 'generating'].includes(item.status)) continue;
         if (result.status === 'uncertain') {
           ctx.queue.uncertain(item.id); item.error = result.error;
+          void notifyRunError(ctx, result.error);
           setConn(false, result.error); continue;
         }
         if (result.status === 'error') {
@@ -287,15 +354,21 @@ async function run() {
           // Generation succeeds once. A download failure must never regenerate this image.
           const task = downloadImage(result.src, item.serial, item.prompt, tab.id)
             .then(filename => { item.status = 'done'; item.filename = filename; })
-            .catch(e => { item.status = 'error'; item.error = 'Ảnh đã tạo nhưng tải lỗi: ' + e.message; })
+            .catch(e => {
+              item.status = 'error'; item.error = 'Ảnh đã tạo nhưng tải lỗi: ' + e.message;
+              updateResumeFromErrors(ctx);
+            })
             .finally(() => { downloads.delete(task); renderQueue(); });
           downloads.add(task);
         }
       }
+      updateResumeFromErrors(ctx);
       renderQueue();
       if (poll.fatal) {
+        ctx.stopError = poll.fatal;
         ctx.queue.stop();
         setConn(false, poll.fatal);
+        void notifyRunError(ctx, poll.fatal);
       }
       if (!running) break;
       if (ctx.queue.halted) {
@@ -337,19 +410,30 @@ async function run() {
     }
     if (ctx.queue.complete) setConn(true, 'Đã tạo hết ảnh. Đang kiểm tra các file tải về…');
   } catch (e) {
-    if (ctx) { ctx.queue.stop(); ctx.queue.active.forEach(i => { i.status = 'uncertain'; i.error ||= e.message; }); }
+    if (ctx) {
+      ctx.stopError = e.message;
+      ctx.queue.stop(); ctx.queue.active.forEach(i => { i.status = 'uncertain'; i.error ||= e.message; });
+      updateResumeFromErrors(ctx);
+    }
     setConn(false, e.message);
+    if (running) await notifyRunError(ctx, e.message);
   } finally {
     if (ctx) {
       await sendToBg({ type: 'DEBUG_STOP', batchId: ctx.batchId });
       await sendToTab(ctx.tabId, { type: 'STOP', batchId: ctx.batchId });
-      ctx.queue.active.forEach(i => { i.status = 'uncertain'; });
+      ctx.queue.active.forEach(i => { i.status = 'uncertain'; i.error ||= ctx.stopError || ''; });
+      updateResumeFromErrors(ctx);
     }
     await Promise.allSettled([...downloads]);
+    const failedDownloads = items.filter(i => i.generated && i.status === 'error');
+    if (ctx && failedDownloads.length) {
+      await notifyRunError(ctx, `${failedDownloads.length} ảnh đã tạo nhưng tải lỗi. ${failedDownloads[0].error}`, 'download');
+    }
     if (ctx?.queue.complete && !ctx.queue.halted) {
       const errors = items.filter(i => i.status === 'error').length;
       setConn(!errors, errors ? `Có ${errors} mục lỗi. Xem chi tiết ở hàng đợi bên dưới.` : 'Đã tải xong và kiểm tra tên các file.');
     }
+    ctx?.ownerPort?.disconnect();
     running = false; currentRun = null; lockSettings(false); renderQueue();
   }
 }
@@ -371,7 +455,7 @@ els.prompts.addEventListener("input", () => {
   refreshCount();
   saveSettings();
 });
-[els.folder, els.serial, els.concurrency, els.delayMin, els.delayMax].forEach((el) =>
+[els.firstPrompt, els.folder, els.serial, els.concurrency, els.delayMin, els.delayMax].forEach((el) =>
   el.addEventListener("change", saveSettings)
 );
 els.loadTxt.addEventListener("click", () => els.txtFile.click());
@@ -389,6 +473,7 @@ els.txtFile.addEventListener("change", (e) => {
 });
 els.start.addEventListener("click", run);
 els.stop.addEventListener("click", stop);
+els.testNotification.addEventListener('click', testWindowsNotification);
 els.rescan.addEventListener('click', async () => {
   const ctx = currentRun;
   if (!running || !ctx) return;
@@ -399,9 +484,84 @@ els.rescan.addEventListener('click', async () => {
   els.rescan.disabled = !running;
 });
 
+// ---------- Kiểm tra cập nhật phần mềm ----------
+function formatReleaseDate(iso) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+function renderUpdateBanner(info, manual = false) {
+  latestUpdate = info?.hasUpdate ? info : null;
+  if (!els.updateBanner) return;
+  if (!info?.hasUpdate || (!manual && info.dismissed)) {
+    els.updateBanner.style.display = "none";
+    return;
+  }
+  els.updateVersion.textContent = `v${info.currentVersion} → v${info.latestVersion}`;
+  els.updateDate.textContent = formatReleaseDate(info.publishedAt);
+  els.updateTitle.textContent = info.title || `Phiên bản v${info.latestVersion}`;
+  els.updateNotes.innerHTML = "";
+  (info.highlights || []).forEach((line) => {
+    const li = document.createElement("li");
+    li.textContent = line;
+    els.updateNotes.appendChild(li);
+  });
+  els.updateBanner.style.display = "block";
+}
+async function checkForUpdates(manual = false) {
+  if (!els.checkUpdate) return;
+  if (manual) {
+    els.checkUpdate.disabled = true;
+    els.updateStatus.textContent = "Đang kiểm tra bản cập nhật trên GitHub…";
+    els.updateStatus.style.display = "block";
+  }
+  try {
+    const resp = await sendToBg({ type: "CHECK_UPDATE", force: manual });
+    if (!resp?.ok) {
+      if (manual) {
+        els.updateStatus.textContent = `Không kiểm tra được cập nhật: ${resp?.error || "lỗi mạng"}.`;
+        els.updateStatus.style.display = "block";
+      }
+      return;
+    }
+    renderUpdateBanner(resp, manual);
+    if (manual) {
+      els.updateStatus.textContent = resp.hasUpdate
+        ? `Đã phát hiện bản mới v${resp.latestVersion}.`
+        : `Bạn đang dùng phiên bản mới nhất (v${resp.currentVersion}).`;
+      els.updateStatus.style.display = "block";
+    } else if (els.updateStatus) {
+      els.updateStatus.style.display = "none";
+    }
+  } finally {
+    if (manual) els.checkUpdate.disabled = false;
+  }
+}
+function openExternalUrl(url) {
+  if (!url) return;
+  if (chrome.tabs?.create) chrome.tabs.create({ url });
+  else globalThis.open?.(url, "_blank", "noopener");
+}
+
+els.checkUpdate?.addEventListener("click", () => checkForUpdates(true));
+els.updateDownload?.addEventListener("click", () => {
+  if (latestUpdate) openExternalUrl(latestUpdate.downloadUrl || latestUpdate.releaseUrl);
+});
+els.updateReleaseNotes?.addEventListener("click", () => {
+  if (latestUpdate) openExternalUrl(latestUpdate.releaseUrl);
+});
+els.updateDismiss?.addEventListener("click", async () => {
+  if (!latestUpdate) return;
+  const version = latestUpdate.latestVersion;
+  els.updateBanner.style.display = "none";
+  await sendToBg({ type: "DISMISS_UPDATE", version });
+});
+
 // ---------- Khởi động ----------
 loadSettings();
 checkConnection();
+checkForUpdates(false);
 // Do not overwrite actionable queue errors with periodic connection pings.
 // checkConnection runs on load and before each batch.
 // // tự kiểm tra kết nối mỗi 5s

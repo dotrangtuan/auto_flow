@@ -310,6 +310,9 @@ function requireBatch(msg) {
   if (!batch || batch.id !== msg.batchId) throw new Error('Phiên Flow đã đổi hoặc trang vừa tải lại.');
 }
 async function handle(msg) {
+  if (msg.type === 'FLOW_RUN_NOTICE') {
+    return { ok: !!globalThis.FlowNotice?.show(msg.notice), visible: document.visibilityState !== 'hidden' };
+  }
   if (msg.type === 'PING') return { ok: true, protocol: 4, hasInput: !!findPromptInput() };
   if (msg.type === 'BATCH_START') {
     if (batch) {
@@ -320,6 +323,7 @@ async function handle(msg) {
     }
     if (busyMarkers().length) throw new Error('Flow còn tác vụ đang chạy. Hãy đợi xong trước khi bắt đầu.');
     STOP = false;
+    globalThis.FlowNotice?.clear();
     batch = { id: msg.batchId, jobs: new Map(), claimed: new Set(), network: !!msg.network };
     return { ok: true };
   }
@@ -375,12 +379,12 @@ async function handle(msg) {
   return { ok: false, error: 'Lệnh không được hỗ trợ.' };
 }
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
-  const supported = ['PING', 'BATCH_START', 'PREPARE_JOB', 'CONFIRM_JOB', 'POLL_JOBS', 'RESCAN_JOBS', 'STOP', 'TODATAURL'];
+  const supported = ['FLOW_RUN_NOTICE', 'PING', 'BATCH_START', 'PREPARE_JOB', 'CONFIRM_JOB', 'POLL_JOBS', 'RESCAN_JOBS', 'STOP', 'TODATAURL'];
   if (!supported.includes(msg?.type)) return;
   handle(msg).then(sendResponse).catch(e => sendResponse({ ok: false, error: String(e.message || e) }));
   return true;
 });
 // Capture results while a later prompt is being typed, even before panel polling.
 setInterval(scan, 500);
-console.log('[auto_flow] Network-ready input bridge v1.3.4.');
+console.log('[auto_flow] Network-ready input bridge v1.3.7.');
 })();

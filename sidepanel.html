@@ -8,14 +8,33 @@
 </head>
 <body>
   <header class="head">
-    <p class="eyebrow">GOOGLE FLOW · v1.3.4</p>
+    <div class="head-top">
+      <p class="eyebrow">GOOGLE FLOW · v1.3.8</p>
+      <button id="checkUpdate" class="link-btn" type="button">Kiểm tra cập nhật</button>
+    </div>
     <h1>auto_flow</h1>
     <p class="intro">Tạo ảnh hàng loạt. Tự động tải và đánh số.</p>
     <div id="conn" class="conn conn--off" role="status">
       <span class="dot" aria-hidden="true"></span>
       <span id="connText">Đang kiểm tra kết nối…</span>
     </div>
+    <p id="updateStatus" class="update-status" role="status" style="display:none"></p>
   </header>
+  <section id="updateBanner" class="update-banner" role="region" aria-label="Thông báo cập nhật phần mềm" style="display:none">
+    <div class="update-head">
+      <span class="update-badge">BẢN CẬP NHẬT MỚI</span>
+      <span id="updateVersion" class="update-ver"></span>
+      <span id="updateDate" class="update-date"></span>
+    </div>
+    <p id="updateTitle" class="update-title"></p>
+    <ul id="updateNotes" class="update-notes"></ul>
+    <p class="update-guide">Tải file ZIP rồi giải nén đè vào thư mục tiện ích (hoặc chạy <code>cap-nhat.bat</code>), sau đó bấm Reload tại <code>chrome://extensions</code>.</p>
+    <div class="update-actions">
+      <button id="updateDownload" class="btn btn--primary btn--sm" type="button">Tải bản mới</button>
+      <button id="updateReleaseNotes" class="btn btn--sm" type="button">Release Notes</button>
+      <button id="updateDismiss" class="btn btn--ghost btn--sm" type="button">Bỏ qua</button>
+    </div>
+  </section>
   <main>
     <section class="card" aria-labelledby="sourceTitle">
       <h2 id="sourceTitle"><span class="step">01</span>Nội dung tạo ảnh</h2>
@@ -56,16 +75,16 @@
           <select id="concurrency" aria-describedby="groupHint"><option value="1">1 prompt</option><option value="2">2 prompt</option><option value="3">3 prompt</option><option value="4">4 prompt</option><option value="5">5 prompt</option><option value="6">6 prompt</option><option value="7">7 prompt</option><option value="8">8 prompt</option><option value="9">9 prompt</option><option value="10" selected>10 prompt</option></select>
         </div>
       </div>
-      <p id="resumeHint" class="hint">Ví dụ: nhập 41 để tiếp tục từ dòng 41, ảnh bắt đầu bằng số 041.</p>
+      <p id="resumeHint" class="hint">Ví dụ: nhập 41 để tiếp tục từ dòng 41, ảnh bắt đầu bằng số 041. Khi có lỗi, tự điền số prompt lỗi đầu tiên; kiểm tra ảnh trên Flow trước khi chạy lại.</p>
       <p id="groupHint" class="hint">Hoàn thành toàn bộ ảnh trong nhóm rồi mới gửi nhóm tiếp theo.</p>
       <fieldset class="delay-field">
         <legend>Nghỉ giữa các lần gửi (giây)</legend>
         <div class="delays">
-          <input id="delayMin" type="number" min="0" value="0" aria-label="Thời gian nghỉ tối thiểu (giây)" />
+          <input id="delayMin" type="number" min="0" value="1" aria-label="Thời gian nghỉ tối thiểu (giây)" />
           <span>đến</span>
-          <input id="delayMax" type="number" min="0" value="0" aria-label="Thời gian nghỉ tối đa (giây)" />
+          <input id="delayMax" type="number" min="0" value="3" aria-label="Thời gian nghỉ tối đa (giây)" />
         </div>
-        <p class="hint">Để 0–0 để gửi liên tiếp trong nhóm.</p>
+        <p class="hint">Mặc định nghỉ ngẫu nhiên 1–3 giây. Có thể đổi thành 0–0 để gửi liên tiếp trong nhóm.</p>
       </fieldset>
       <details id="tip" class="tip">
         <summary>Trước khi bắt đầu</summary>
@@ -74,6 +93,8 @@
         <p><b>Đóng DevTools (F12)</b> trước khi chạy và giữ thanh vàng “đang gỡ lỗi” khi nó hiện.</p>
         <p>Chỉ tự thử lại khi máy chủ báo lỗi tạm thời, sau 5–60 giây. Lỗi đăng nhập, hạn mức, định dạng phản hồi hoặc mất dấu tác vụ sẽ dừng gửi thêm để bạn kiểm tra.</p>
       </details>
+      <button id="testNotification" class="btn rescan" type="button">Thử thông báo Windows</button>
+      <p id="notificationStatus" class="hint" role="status">Cảnh báo lỗi hiện bằng thông báo Windows, kể cả khi bạn đang dùng ứng dụng khác.</p>
     </section>
     <section class="card queue-card" aria-labelledby="queueTitle">
       <div class="qhead">
@@ -92,6 +113,7 @@
   </footer>
   <script src="flow-protocol.js"></script>
   <script src="queue.js"></script>
+  <script src="notice.js"></script>
   <script src="sidepanel.js"></script>
 </body>
 </html>

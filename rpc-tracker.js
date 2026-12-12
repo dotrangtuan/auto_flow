@@ -3,13 +3,15 @@
  */
 (() => {
   class FlowRpcTracker {
-    constructor(protocol, now = () => Date.now()) {
+    constructor(protocol, now = () => Date.now(), onFatal = () => {}) {
       this.protocol = protocol;
       this.now = now;
       this.jobs = new Map();
       this.requests = new Map();
+      this.mediaJobs = new Map();
       this.claimed = new Set();
       this.fatal = '';
+      this.onFatal = onFatal;
     }
     key(id, attempt) { return `${id}:${attempt}`; }
     arm(id, attempt, prompt) {
@@ -40,11 +42,13 @@
     uncertain(job, error) {
       if (!job || job.result?.status === 'done' || job.result?.status === 'error') return;
       job.result = { id: job.id, attempt: job.attempt, status: 'uncertain', error };
-      this.fatal ||= error;
+      if (!this.fatal) { this.fatal = error; this.onFatal(error); }
     }
     failAll(error) {
+      const first = !this.fatal;
       this.fatal = error;
       for (const job of this.jobs.values()) this.uncertain(job, error);
+      if (first) this.onFatal(error);
     }
     response(requestId, status, text) {
       const job = this.requests.get(requestId);
@@ -54,10 +58,21 @@
         return;
       }
       try {
-        const image = this.protocol.imageResult(text);
-        if (this.claimed.has(image.mediaId)) throw new Error('duplicate');
-        this.claimed.add(image.mediaId);
-        job.result = { id: job.id, attempt: job.attempt, status: 'done', ...image, source: 'network' };
+        const parsed = this.protocol.submitResult
+          ? this.protocol.submitResult(text)
+          : { status: 'done', ...this.protocol.imageResult(text) };
+        if (parsed.status === 'pending') {
+          if (this.claimed.has(parsed.mediaId) || (this.mediaJobs.has(parsed.mediaId) && this.mediaJobs.get(parsed.mediaId) !== job)) {
+            throw new Error('duplicate');
+          }
+          job.mediaId = parsed.mediaId;
+          this.mediaJobs.set(parsed.mediaId, job);
+          return;
+        }
+        if (this.claimed.has(parsed.mediaId)) throw new Error('duplicate');
+        this.claimed.add(parsed.mediaId);
+        job.result = { id: job.id, attempt: job.attempt, status: 'done',
+          mediaId: parsed.mediaId, src: parsed.src, width: parsed.width, height: parsed.height, source: 'network' };
       } catch (e) {
         // Only explicit transient server errors enter the existing retry queue.
         if (e.kind === 'rpc' && [13, 14].includes(e.code)) {
@@ -68,6 +83,27 @@
             : 'Không đọc được kết quả Flow theo định dạng đã biết. Ảnh có thể đã tạo; kiểm tra Flow, không tự gửi lại.';
           this.uncertain(job, reason);
         }
+      }
+    }
+    pollResponse(status, text) {
+      if (status !== 200 || !text || !this.mediaJobs.size || !this.protocol.pollResults) return;
+      let entries;
+      try { entries = this.protocol.pollResults(text); } catch (_) { return; }
+      for (const entry of entries) {
+        const job = this.mediaJobs.get(entry.mediaId);
+        if (!job || job.result) continue;
+        if (entry.status === 'pending') continue;
+        if (entry.status === 'invalid') {
+          this.uncertain(job, 'Không đọc được kết quả Flow theo định dạng đã biết. Ảnh có thể đã tạo; kiểm tra Flow, không tự gửi lại.');
+          continue;
+        }
+        if (this.claimed.has(entry.mediaId)) {
+          this.uncertain(job, 'Không đọc được kết quả Flow theo định dạng đã biết. Ảnh có thể đã tạo; kiểm tra Flow, không tự gửi lại.');
+          continue;
+        }
+        this.claimed.add(entry.mediaId);
+        job.result = { id: job.id, attempt: job.attempt, status: 'done',
+          mediaId: entry.mediaId, src: entry.src, width: entry.width, height: entry.height, source: 'network' };
       }
     }
     failed(requestId, details = {}, status = 0) {
@@ -90,7 +126,8 @@
         ok: true, fatal: this.fatal,
         results: [...this.jobs.values()].filter(j => j.result).map(j => j.result),
         waiting: [...this.jobs.values()].filter(j => !j.result).map(j => ({ id: j.id, attempt: j.attempt,
-          bound: !!j.requestId, reason: j.requestId ? 'Flow đã nhận request; đang chờ phản hồi tạo ảnh.' : 'Đang chờ request tạo ảnh từ Flow.' })),
+          bound: !!j.requestId, reason: j.mediaId ? 'Flow đang tạo ảnh; đang chờ kết quả trả về.'
+            : j.requestId ? 'Flow đã nhận request; đang chờ phản hồi tạo ảnh.' : 'Đang chờ request tạo ảnh từ Flow.' })),
       };
     }
   }

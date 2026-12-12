@@ -7,7 +7,9 @@ async function startRpcCapture(msg, command) {
   const project = FlowProtocol.projectKey(tab.url);
   if (!project) throw new Error('Hãy mở trang tạo ảnh trong một project Flow.');
   const cap = { id: msg.batchId, tabId: msg.tabId, project, active: true,
-    tracker: new FlowRpcTracker(FlowProtocol), requests: new Map(), command };
+    tracker: new FlowRpcTracker(FlowProtocol, undefined, error => {
+      void deliverRunAlert({ batchId: msg.batchId, tabId: msg.tabId, error });
+    }), requests: new Map(), command };
   rpcCapture = cap;
   try {
     try {
@@ -79,17 +81,32 @@ async function handleRpcNetwork(source, method, params) {
   const live = () => cap === rpcCapture && cap.active;
   if (method === 'Network.requestWillBeSent') {
     if (params.type === 'Document') {
-      // A reload or navigation destroys the document owning in-flight requests.
-      cap.tracker.failAll('Trang Flow vừa tải lại hoặc chuyển trang. Dừng gửi; kiểm tra tác vụ trước khi chạy mới.');
+      // Ignore third-party subframes (e.g. reCAPTCHA / auth iframes); only Flow document reloads destroy the page.
+      let isFlowDoc = true;
+      try {
+        if (params.request?.url) {
+          const u = new URL(params.request.url);
+          isFlowDoc = ['flow.google.com', 'flow.google', 'labs.google'].includes(u.hostname);
+        }
+      } catch (_) {}
+      if (isFlowDoc) {
+        cap.tracker.failAll('Trang Flow vừa tải lại hoặc chuyển trang. Dừng gửi; kiểm tra tác vụ trước khi chạy mới.');
+      }
       return;
     }
     const request = params.request;
-    if (request?.method !== 'POST' || !FlowProtocol.imageRpc(request.url)) return;
+    const isSubmit = request?.method === 'POST' && FlowProtocol.imageRpc(request.url);
+    const isPoll = !isSubmit && request?.method === 'POST' && !!FlowProtocol.pollRpc?.(request.url);
+    if (!isSubmit && !isPoll) return;
     if (cap.requests.has(params.requestId)) {
-      cap.tracker.failAll('Request tạo ảnh bị chuyển hướng hoặc lặp ID. Kiểm tra Flow trước khi chạy tiếp.');
+      if (isSubmit) cap.tracker.failAll('Request tạo ảnh bị chuyển hướng hoặc lặp ID. Kiểm tra Flow trước khi chạy tiếp.');
       return;
     }
-    const rec = { job: null, status: 0, ready: null };
+    if (isPoll) {
+      cap.requests.set(params.requestId, { kind: 'poll', job: null, status: 0, ready: Promise.resolve() });
+      return;
+    }
+    const rec = { kind: 'submit', job: null, status: 0, ready: null };
     cap.requests.set(params.requestId, rec);
     rec.ready = (async () => {
       let body = request.postData;
@@ -124,6 +141,24 @@ async function handleRpcNetwork(source, method, params) {
   await rec.ready;
   if (!live()) return;
   try {
+    if (rec.kind === 'poll') {
+      if (rec.status !== 200 || params.encodedDataLength > 5 * 1024 * 1024) return;
+      let body;
+      try {
+        body = decodeBody(await cap.command(cap.tabId, 'Network.getResponseBody', { requestId: params.requestId }));
+      } catch (_) {}
+      if (!live()) return;
+      if (!body && rec.stream) {
+        await rec.stream.ready;
+        if (!live()) return;
+        if (rec.stream.valid && rec.stream.bytes) {
+          const bytes = Uint8Array.from(rec.stream.chunks.join(''), c => c.charCodeAt(0));
+          body = new TextDecoder().decode(bytes);
+        }
+      }
+      if (body) cap.tracker.pollResponse(rec.status, body);
+      return;
+    }
     if (!rec.job) return;
     const interrupted = method === 'Network.loadingFailed';
     if (interrupted && rec.status !== 200) { cap.tracker.failed(params.requestId, params, rec.status); return; }
@@ -151,7 +186,7 @@ async function handleRpcNetwork(source, method, params) {
     }
     for (const candidate of [body, buffered]) {
       if (!candidate) continue;
-      try { FlowProtocol.imageResult(candidate); } catch (_) { continue; }
+      try { FlowProtocol.submitResult ? FlowProtocol.submitResult(candidate) : FlowProtocol.imageResult(candidate); } catch (_) { continue; }
       cap.tracker.response(params.requestId, rec.status, candidate);
       return;
     }

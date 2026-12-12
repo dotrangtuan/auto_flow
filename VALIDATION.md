@@ -1,4 +1,21 @@
-# Validation — 2026-11-04
+# Validation — 2026-11-13 (delay and error resume update)
+
+Version 1.3.7 local update:
+
+- `node --test tests/*.test.cjs`: 81 passed, 0 failed.
+- New panel cases verify 1–3 second defaults, one-time legacy 0–0 migration, preservation of custom delays, original prompt numbering when resuming at 41, persisted error position after panel reload, out-of-order failures, preparation failure, download failure without regeneration, and invalid saved resume positions. Existing retry integration now verifies that the failed line stays selected during retry and clears after recovery.
+- `node --test tests/notice.browser.cjs`: 2 passed using Playwright with installed headless Google Chrome. Covers the fallback popup and clicking the actual panel test button with mocked Chrome notification APIs and no Flow tab.
+- Worker simulations cover desktop notifications for visible, hidden and missing Flow tabs, deduplication, denied notification permission, notification delivery failures, panel disconnect during typing, manual Stop, retry/deadline classification, download-warning wording and a test notification without an active generation session.
+- Panel simulations verify fatal/startup notification paths and repeated use of the desktop test button without generating images.
+- Root JavaScript syntax and manifest asset paths checked during packaging.
+
+Not verified: authenticated live Flow generation/downloads, a full real-browser extension run, or delivery/placement of native Windows notification banners. Native notification behavior was tested with mocked Chrome APIs. The real Chrome test covers popup UI and the content bridge on a local synthetic page only.
+
+The historical validation below describes the original archive, not additional checks performed for this update.
+
+---
+
+# Historical validation — 2026-11-04
 
 Version: 1.3.4
 

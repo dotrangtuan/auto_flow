@@ -1,4 +1,4 @@
-importScripts("downloads.js", "flow-protocol.js", "rpc-tracker.js", "worker-network.js");
+importScripts("downloads.js", "run-alerts.js", "flow-protocol.js", "rpc-tracker.js", "worker-network.js", "updater.js");
 
 // ============================================================
 //  auto_flow — background service worker
@@ -18,8 +18,28 @@ let attachedTab = null;
 let session = null;
 let sending = false;
 let inFlight = null;
+// A disconnected panel cannot consume results. Stop dispatch and tell the user on Flow.
+chrome.runtime.onConnect?.addListener(port => {
+  if (!port.name.startsWith('auto-flow-run:')) return;
+  const batchId = port.name.slice('auto-flow-run:'.length);
+  port.onDisconnect.addListener(() => {
+    if (!session || session.id !== batchId || session.stopped || session.closing) return;
+    const tabId = session.tabId;
+    session.closing = true;
+    const error = 'Bảng điều khiển đã đóng hoặc mất kết nối. Đã dừng hàng đợi; ảnh đã gửi có thể vẫn đang tạo trên Flow.';
+    haltRpcCapture(error);
+    stopRpcCapture(batchId);
+    void deliverRunAlert({ batchId, tabId, error });
+    // Hold the session until detachment finishes; a new run must not share this debugger.
+    const closingSession = session;
+    (async () => {
+      try { if (inFlight) await inFlight; await detach(); }
+      finally { closingSession.stopped = true; }
+    })();
+  });
+});
 function assertSession(id) {
-  if (!session || session.id !== id || session.stopped) throw new Error("Hàng đợi đã dừng.");
+  if (!session || session.id !== id || session.stopped || session.closing) throw new Error("Hàng đợi đã dừng.");
 }
 
 // v1.3.1: preserve the actual failed startup step. Do not diagnose every failure as F12.
