@@ -1,4 +1,4 @@
-# auto_flow 1.3.9 — Tải ảnh gốc chất lượng cao, đổi màu giao diện & hiệu ứng Giáng sinh
+# auto_flow 1.3.10 — Đổi màu giao diện & hiệu ứng Giáng sinh
 
 ## Thay đổi lần này
 
