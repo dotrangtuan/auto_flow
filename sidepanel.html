@@ -7,7 +7,11 @@
   <link rel="stylesheet" href="sidepanel.css" />
 </head>
 <body>
+  <canvas id="snowCanvas" class="snow-canvas" aria-hidden="true"></canvas>
   <header class="head">
+    <div id="xmasLights" class="xmas-lights" aria-hidden="true">
+      <span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span>
+    </div>
     <div class="head-top">
       <p class="eyebrow">GOOGLE FLOW · v1.3.9</p>
       <button id="checkUpdate" class="link-btn" type="button">Kiểm tra cập nhật</button>
@@ -17,6 +21,20 @@
     <div id="conn" class="conn conn--off" role="status">
       <span class="dot" aria-hidden="true"></span>
       <span id="connText">Đang kiểm tra kết nối…</span>
+    </div>
+    <div class="theme-bar" aria-label="Tùy chỉnh giao diện">
+      <div class="theme-swatches" role="group" aria-label="Chọn màu giao diện">
+        <button id="themeDefault" class="swatch" type="button" data-theme="default" title="Mặc định (Xanh ngọc)"></button>
+        <button id="themeChristmas" class="swatch" type="button" data-theme="christmas" title="Giáng sinh (Đỏ &amp; Xanh thông)"></button>
+        <button id="themeWinter" class="swatch" type="button" data-theme="winter" title="Băng tuyết (Xanh dương)"></button>
+        <button id="themeViolet" class="swatch" type="button" data-theme="violet" title="Tím đêm"></button>
+        <button id="themeAmber" class="swatch" type="button" data-theme="amber" title="Vàng hổ phách"></button>
+        <label class="swatch swatch--picker" title="Tự chọn màu nhấn">
+          <input id="accentPicker" type="color" value="#79eed7" aria-label="Tự chọn màu điểm nhấn" />
+          <span aria-hidden="true">+</span>
+        </label>
+      </div>
+      <button id="xmasToggle" class="xmas-btn" type="button" aria-pressed="false" title="Bật/tắt hiệu ứng Giáng sinh (tuyết rơi &amp; đèn)">❄ Noel</button>
     </div>
     <p id="updateStatus" class="update-status" role="status" style="display:none"></p>
   </header>

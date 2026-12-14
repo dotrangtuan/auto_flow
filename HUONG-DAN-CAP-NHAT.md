@@ -1,8 +1,9 @@
-# auto_flow 1.3.9 — Tải ảnh chất lượng gốc (full resolution)
+# auto_flow 1.3.9 — Tải ảnh gốc chất lượng cao, đổi màu giao diện & hiệu ứng Giáng sinh
 
 ## Thay đổi lần này
 
 - **Sửa lỗi ảnh tải về bị mờ / thu nhỏ 512px:** tự động thêm tham số `=s0` vào URL ảnh `lh3.googleusercontent.com` để tải đúng ảnh gốc độ phân giải đầy đủ.
+- **Đổi màu giao diện & hiệu ứng Giáng sinh:** thêm 5 chủ đề màu (Mặc định, Giáng sinh, Băng tuyết, Tím đêm, Vàng hổ phách), bộ chọn màu nhấn tự do và nút **❄ Noel** bật/tắt hiệu ứng tuyết rơi + dây đèn Giáng sinh (tự lưu cấu hình).
 - **Giữ đầy đủ tính năng từ v1.3.8:** hỗ trợ luồng RPC 2 bước `Z9cAtf` → `iFxMud`, bỏ qua iframe bên thứ 3 (reCAPTCHA), tự động kiểm tra cập nhật qua GitHub Releases và script `cap-nhat.bat`.
 
 ## Cài cập nhật trên máy khác

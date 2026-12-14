@@ -35,12 +35,30 @@ const els = {
   updateDownload: $("updateDownload"),
   updateReleaseNotes: $("updateReleaseNotes"),
   updateDismiss: $("updateDismiss"),
+  snowCanvas: $("snowCanvas"),
+  xmasToggle: $("xmasToggle"),
+  accentPicker: $("accentPicker"),
+  themeDefault: $("themeDefault"),
+  themeChristmas: $("themeChristmas"),
+  themeWinter: $("themeWinter"),
+  themeViolet: $("themeViolet"),
+  themeAmber: $("themeAmber"),
 };
 
 let running = false;
 let currentRun = null;
 let items = []; // [{prompt, status}]
 let latestUpdate = null;
+const THEME_ACCENTS = {
+  default: "#79eed7",
+  christmas: "#ef5350",
+  winter: "#7dd3fc",
+  violet: "#c084fc",
+  amber: "#fbbf24",
+};
+const appearance = { theme: "default", accentColor: "", christmasEffect: false };
+let snowRaf = null;
+let snowFlakes = [];
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -73,6 +91,11 @@ async function loadSettings() {
   els.concurrency.value = String(Math.min(10, Math.max(1, Number(s.batchSize) || 10)));
   const first = Number(s.firstPrompt);
   els.firstPrompt.value = String(Number.isInteger(first) && first >= 1 && first <= parsePrompts().length ? first : 1);
+  applyAppearance({
+    theme: THEME_ACCENTS[s.theme] ? s.theme : "default",
+    accentColor: typeof s.accentColor === "string" ? s.accentColor : "",
+    christmasEffect: !!s.christmasEffect,
+  }, false);
   refreshCount();
 }
 
@@ -482,6 +505,135 @@ els.rescan.addEventListener('click', async () => {
   if (!result?.ok) setConn(false, result?.error || 'Không kiểm tra được phản hồi Flow.');
   // The existing queue loop consumes results exactly once and starts downloads.
   els.rescan.disabled = !running;
+});
+
+// ---------- Giao diện & hiệu ứng Giáng sinh ----------
+function contrastInk(hex) {
+  const m = String(hex || "").match(/^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i);
+  if (!m) return "#15342d";
+  const r = parseInt(m[1], 16), g = parseInt(m[2], 16), b = parseInt(m[3], 16);
+  const yiq = (r * 299 + g * 587 + b * 114) / 1000;
+  return yiq >= 150 ? "#15201e" : "#ffffff";
+}
+function stopSnow() {
+  if (snowRaf !== null && typeof cancelAnimationFrame === "function") {
+    cancelAnimationFrame(snowRaf);
+  }
+  snowRaf = null;
+  const ctx = els.snowCanvas?.getContext?.("2d");
+  if (ctx && els.snowCanvas) ctx.clearRect(0, 0, els.snowCanvas.width || 0, els.snowCanvas.height || 0);
+}
+function startSnow() {
+  if (snowRaf !== null || typeof requestAnimationFrame !== "function") return;
+  const canvas = els.snowCanvas;
+  const ctx = canvas?.getContext?.("2d");
+  if (!canvas || !ctx) return;
+  if (globalThis.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) return;
+  const resize = () => {
+    canvas.width = globalThis.innerWidth || 360;
+    canvas.height = globalThis.innerHeight || 700;
+  };
+  resize();
+  if (!canvas.__snowResizeBound && globalThis.addEventListener) {
+    canvas.__snowResizeBound = true;
+    globalThis.addEventListener("resize", resize);
+  }
+  const count = 42;
+  snowFlakes = Array.from({ length: count }, () => ({
+    x: Math.random() * canvas.width,
+    y: Math.random() * canvas.height,
+    r: 1.2 + Math.random() * 2.4,
+    vy: 0.45 + Math.random() * 0.95,
+    phase: Math.random() * Math.PI * 2,
+    drift: 0.25 + Math.random() * 0.55,
+    alpha: 0.25 + Math.random() * 0.55,
+  }));
+  const step = () => {
+    if (!appearance.christmasEffect) { stopSnow(); return; }
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    for (const f of snowFlakes) {
+      f.y += f.vy;
+      f.phase += 0.015;
+      f.x += Math.sin(f.phase) * f.drift;
+      if (f.y > canvas.height + 6) { f.y = -6; f.x = Math.random() * canvas.width; }
+      if (f.x > canvas.width + 6) f.x = -6;
+      else if (f.x < -6) f.x = canvas.width + 6;
+      ctx.beginPath();
+      ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(255, 255, 255, ${f.alpha.toFixed(2)})`;
+      ctx.fill();
+    }
+    snowRaf = requestAnimationFrame(step);
+  };
+  snowRaf = requestAnimationFrame(step);
+}
+function applyAppearance(next, persist = true) {
+  if (next.theme && THEME_ACCENTS[next.theme]) appearance.theme = next.theme;
+  if (typeof next.accentColor === "string") appearance.accentColor = next.accentColor;
+  if (typeof next.christmasEffect === "boolean") appearance.christmasEffect = next.christmasEffect;
+
+  const root = document.documentElement;
+  if (root?.setAttribute) {
+    root.setAttribute("data-theme", appearance.theme);
+    root.setAttribute("data-xmas", appearance.christmasEffect ? "on" : "off");
+  }
+  if (root?.style?.setProperty) {
+    if (/^#[0-9a-f]{6}$/i.test(appearance.accentColor)) {
+      root.style.setProperty("--accent", appearance.accentColor);
+      root.style.setProperty("--accent-ink", contrastInk(appearance.accentColor));
+    } else {
+      root.style.removeProperty?.("--accent");
+      root.style.removeProperty?.("--accent-ink");
+    }
+  }
+  const swatchMap = {
+    default: els.themeDefault,
+    christmas: els.themeChristmas,
+    winter: els.themeWinter,
+    violet: els.themeViolet,
+    amber: els.themeAmber,
+  };
+  for (const [name, btn] of Object.entries(swatchMap)) {
+    btn?.setAttribute?.("data-active", String(appearance.theme === name && !appearance.accentColor));
+  }
+  if (els.accentPicker) {
+    els.accentPicker.value = /^#[0-9a-f]{6}$/i.test(appearance.accentColor)
+      ? appearance.accentColor
+      : (THEME_ACCENTS[appearance.theme] || "#79eed7");
+  }
+  if (els.xmasToggle) {
+    els.xmasToggle.setAttribute?.("aria-pressed", String(appearance.christmasEffect));
+    els.xmasToggle.textContent = appearance.christmasEffect ? "❄ Noel: Bật" : "❄ Noel";
+  }
+  if (appearance.christmasEffect) startSnow();
+  else stopSnow();
+
+  if (persist) {
+    chrome.storage.local.set({
+      theme: appearance.theme,
+      accentColor: appearance.accentColor,
+      christmasEffect: appearance.christmasEffect,
+    });
+  }
+}
+
+[
+  ["default", els.themeDefault],
+  ["christmas", els.themeChristmas],
+  ["winter", els.themeWinter],
+  ["violet", els.themeViolet],
+  ["amber", els.themeAmber],
+].forEach(([name, btn]) => {
+  btn?.addEventListener("click", () => {
+    const enableXmas = name === "christmas" ? true : appearance.christmasEffect;
+    applyAppearance({ theme: name, accentColor: "", christmasEffect: enableXmas }, true);
+  });
+});
+els.accentPicker?.addEventListener("input", (e) => {
+  applyAppearance({ accentColor: e.target.value }, true);
+});
+els.xmasToggle?.addEventListener("click", () => {
+  applyAppearance({ christmasEffect: !appearance.christmasEffect }, true);
 });
 
 // ---------- Kiểm tra cập nhật phần mềm ----------
