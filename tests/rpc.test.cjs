@@ -102,7 +102,7 @@ test('async Z9cAtf submit + iFxMud poll resolves lh3.googleusercontent.com image
   assert.equal(res.length, 1);
   assert.equal(res[0].status, 'done');
   assert.equal(res[0].mediaId, 'media-async-1');
-  assert.equal(res[0].src, imgUrl);
+  assert.equal(res[0].src, imgUrl + '=s0');
   assert.equal(res[0].width, 1376);
   assert.equal(res[0].height, 768);
 });

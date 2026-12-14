@@ -95,7 +95,13 @@
     let u;
     try { u = new URL(src); } catch (_) { throw new ProtocolError('shape'); }
     if (u.protocol !== 'https:' || !MEDIA_HOSTS.includes(u.hostname) || u.username || u.password || (u.port && u.port !== '443')) throw new ProtocolError('media-host');
-    return { status: 'done', mediaId, src: u.href, width: dims[0], height: dims[1] };
+    let href = u.href;
+    // Google FIFE (lh3.googleusercontent.com) serves a 512px resized preview unless =s0 is specified.
+    if (u.hostname === 'lh3.googleusercontent.com') {
+      u.pathname = u.pathname.replace(/=[^/]*$/, '') + '=s0';
+      href = u.href;
+    }
+    return { status: 'done', mediaId, src: href, width: dims[0], height: dims[1] };
   }
   function submitResult(text) {
     const { rpcId, payload } = responseEnvelope(text, SUBMIT_RPCS);

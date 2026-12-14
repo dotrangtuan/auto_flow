@@ -114,6 +114,6 @@ test('worker completes async Z9cAtf + iFxMud flow and ignores third-party Docume
   assert.equal(state.results.length, 1);
   assert.equal(state.results[0].status, 'done');
   assert.equal(state.results[0].mediaId, 'media-z-1');
-  assert.equal(state.results[0].src, imgUrl);
+  assert.equal(state.results[0].src, imgUrl + '=s0');
   await e.send({type:'DEBUG_STOP'});
 });
