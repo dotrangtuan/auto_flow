@@ -13,7 +13,6 @@ const els = {
   folder: $("folder"),
   serial: $("serial"),
   serialStart: $("serialStart"),
-  serialRandom: $("serialRandom"),
   concurrency: $("concurrency"),
   delayMin: $("delayMin"),
   delayMax: $("delayMax"),
@@ -72,7 +71,6 @@ function getSerialStart() {
 function syncSerialControls() {
   const disabled = running || !els.serial?.checked;
   if (els.serialStart) els.serialStart.disabled = disabled;
-  if (els.serialRandom) els.serialRandom.disabled = disabled;
 }
 function saveSettings() {
   chrome.storage.local.set({
@@ -337,7 +335,7 @@ async function testWindowsNotification() {
   } finally { els.testNotification.disabled = false; }
 }
 function lockSettings(locked) {
-  [els.firstPrompt, els.prompts, els.folder, els.serial, els.serialStart, els.serialRandom, els.concurrency, els.delayMin, els.delayMax, els.loadTxt, els.txtFile]
+  [els.firstPrompt, els.prompts, els.folder, els.serial, els.serialStart, els.concurrency, els.delayMin, els.delayMax, els.loadTxt, els.txtFile]
     .filter(Boolean)
     .forEach(e => e.disabled = locked);
   if (!locked) syncSerialControls();
@@ -506,11 +504,6 @@ els.serial?.addEventListener("change", () => {
 });
 els.serialStart?.addEventListener("change", () => {
   els.serialStart.value = String(getSerialStart());
-  saveSettings();
-});
-els.serialRandom?.addEventListener("click", () => {
-  if (!els.serialStart || els.serialRandom.disabled) return;
-  els.serialStart.value = String(Math.floor(100 + Math.random() * 900));
   saveSettings();
 });
 els.loadTxt.addEventListener("click", () => els.txtFile.click());
