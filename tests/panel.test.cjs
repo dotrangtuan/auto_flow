@@ -219,3 +219,13 @@ test('stored resume line outside the saved prompt list resets to 1',async()=>{
   const env=setup(undefined,{prompts:'one\n\ntwo',firstPrompt:'42'});await delay(5);
   assert.equal(env.elements.get('firstPrompt').value,'1');
 });
+test('custom serial start offsets downloaded filenames while preserving prompt resume index',async()=>{
+  const env=setup(undefined,{delayMin:'0',delayMax:'0',delayDefaultsVersion:1,serial:true,serialStart:'50'});await delay(5);
+  assert.equal(env.elements.get('serialStart').value,'50');
+  env.elements.get('prompts').value='alpha\nbeta';env.elements.get('concurrency').value='2';
+  const task=vm.runInContext('run()',env.ctx);await until(()=>env.sent.length===2);
+  env.results.push({id:0,attempt:1,status:'done',src:'https://fixture.invalid/a.png'},
+    {id:1,attempt:1,status:'done',src:'https://fixture.invalid/b.png'});
+  await task;
+  assert.deepEqual(env.downloads.map(d=>d.filename),['auto_flow/050_alpha.png','auto_flow/051_beta.png']);
+});

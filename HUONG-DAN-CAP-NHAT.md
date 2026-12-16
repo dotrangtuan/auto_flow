@@ -1,9 +1,9 @@
-# auto_flow 1.3.10 — Đổi màu giao diện & hiệu ứng Giáng sinh
+# auto_flow 1.3.11 — Tùy chọn số bắt đầu khi đánh số ảnh
 
 ## Thay đổi lần này
 
-- **Sửa lỗi ảnh tải về bị mờ / thu nhỏ 512px:** tự động thêm tham số `=s0` vào URL ảnh `lh3.googleusercontent.com` để tải đúng ảnh gốc độ phân giải đầy đủ.
-- **Đổi màu giao diện & hiệu ứng Giáng sinh:** thêm 5 chủ đề màu (Mặc định, Giáng sinh, Băng tuyết, Tím đêm, Vàng hổ phách), bộ chọn màu nhấn tự do và nút **❄ Noel** bật/tắt hiệu ứng tuyết rơi + dây đèn Giáng sinh (tự lưu cấu hình).
+- **Đánh số ảnh từ số bất kỳ hoặc ngẫu nhiên:** trong mục **02 Lưu ảnh**, thêm ô **Bắt đầu đánh số từ** (mặc định `1`) và nút **Ngẫu nhiên** (tự chọn số 100–999) để đánh số file ảnh tải về từ con số mong muốn; tự động lưu lại cấu hình.
+- **Giữ đầy đủ tính năng từ các bản trước:** tải ảnh gốc chất lượng cao (`=s0`), đổi màu giao diện + hiệu ứng Giáng sinh, luồng RPC `Z9cAtf` → `iFxMud`, tự động kiểm tra cập nhật GitHub Releases và script `cap-nhat.bat`.
 - **Giữ đầy đủ tính năng từ v1.3.8:** hỗ trợ luồng RPC 2 bước `Z9cAtf` → `iFxMud`, bỏ qua iframe bên thứ 3 (reCAPTCHA), tự động kiểm tra cập nhật qua GitHub Releases và script `cap-nhat.bat`.
 
 ## Cài cập nhật trên máy khác

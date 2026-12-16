@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "auto_flow",
-  "version": "1.3.10",
+  "version": "1.3.11",
   "description": "Tạo ảnh hàng loạt trên Google Flow; ghép prompt với ảnh bằng request/response, tự tải và đánh số.",
   "permissions": [
     "sidePanel",

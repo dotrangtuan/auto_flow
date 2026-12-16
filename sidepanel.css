@@ -142,6 +142,9 @@ button:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); 
 .btn:disabled { opacity: .45; cursor: not-allowed; }
 .toggle-row { display: flex; justify-content: space-between; align-items: center; gap: 14px; margin-top: 15px; padding-top: 13px; border-top: 1px solid var(--line); }
 .toggle-row .lbl, .toggle-row .hint { margin: 0; }
+.serial-start-row { margin-top: 12px; }
+.serial-start-row input[type="number"] { flex: 1; }
+.serial-rand-btn { flex-shrink: 0; min-height: 38px; padding: 0 11px; white-space: nowrap; }
 .switch { display: inline-flex; position: relative; width: 36px; height: 20px; flex: 0 0 36px; }
 .switch input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; z-index: 1; }
 .slider { position: absolute; inset: 0; border: 1px solid var(--field-line); border-radius: 20px; background: var(--input); transition: background .15s; }

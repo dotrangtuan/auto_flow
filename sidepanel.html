@@ -13,7 +13,7 @@
       <span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span>
     </div>
     <div class="head-top">
-      <p class="eyebrow">GOOGLE FLOW · v1.3.10</p>
+      <p class="eyebrow">GOOGLE FLOW · v1.3.11</p>
       <button id="checkUpdate" class="link-btn" type="button">Kiểm tra cập nhật</button>
     </div>
     <h1>auto_flow</h1>
@@ -79,6 +79,14 @@
           <input id="serial" type="checkbox" checked />
           <span class="slider" aria-hidden="true"></span>
         </label>
+      </div>
+      <div id="serialStartRow" class="serial-start-row">
+        <label class="lbl" for="serialStart">Bắt đầu đánh số từ</label>
+        <div class="row">
+          <input id="serialStart" type="number" min="1" step="1" value="1" aria-describedby="serialStartHint" />
+          <button id="serialRandom" class="btn btn--sm serial-rand-btn" type="button" title="Chọn một số bắt đầu ngẫu nhiên">Ngẫu nhiên</button>
+        </div>
+        <p id="serialStartHint" class="hint">Mặc định từ 1 (001_). Nhập số bất kỳ hoặc bấm Ngẫu nhiên.</p>
       </div>
     </section>
     <section class="card" aria-labelledby="settingsTitle">

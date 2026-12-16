@@ -12,6 +12,8 @@ const els = {
   txtFile: $("txtFile"),
   folder: $("folder"),
   serial: $("serial"),
+  serialStart: $("serialStart"),
+  serialRandom: $("serialRandom"),
   concurrency: $("concurrency"),
   delayMin: $("delayMin"),
   delayMax: $("delayMax"),
@@ -63,12 +65,22 @@ let snowFlakes = [];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ---------- Lưu / khôi phục cài đặt ----------
+function getSerialStart() {
+  const n = Math.trunc(Number(els.serialStart?.value));
+  return Number.isFinite(n) && n >= 1 ? n : 1;
+}
+function syncSerialControls() {
+  const disabled = running || !els.serial?.checked;
+  if (els.serialStart) els.serialStart.disabled = disabled;
+  if (els.serialRandom) els.serialRandom.disabled = disabled;
+}
 function saveSettings() {
   chrome.storage.local.set({
     prompts: els.prompts.value,
     firstPrompt: els.firstPrompt.value,
     folder: els.folder.value,
     serial: els.serial.checked,
+    serialStart: String(getSerialStart()),
     batchSize: els.concurrency.value,
     delayMin: els.delayMin.value,
     delayMax: els.delayMax.value,
@@ -80,6 +92,9 @@ async function loadSettings() {
   if (s.prompts != null) els.prompts.value = s.prompts;
   if (s.folder) els.folder.value = s.folder;
   if (s.serial != null) els.serial.checked = s.serial;
+  const savedSerialStart = Math.trunc(Number(s.serialStart));
+  if (els.serialStart) els.serialStart.value = String(Number.isFinite(savedSerialStart) && savedSerialStart >= 1 ? savedSerialStart : 1);
+  syncSerialControls();
   // Upgrade the old 0–0 default once. Later explicit 0–0 choices remain valid.
   const legacyZero = !s.delayDefaultsVersion && s.delayMin != null && s.delayMax != null
     && Number(s.delayMin) === 0 && Number(s.delayMax) === 0;
@@ -322,7 +337,10 @@ async function testWindowsNotification() {
   } finally { els.testNotification.disabled = false; }
 }
 function lockSettings(locked) {
-  [els.firstPrompt, els.prompts, els.folder, els.serial, els.concurrency, els.delayMin, els.delayMax, els.loadTxt, els.txtFile].forEach(e => e.disabled = locked);
+  [els.firstPrompt, els.prompts, els.folder, els.serial, els.serialStart, els.serialRandom, els.concurrency, els.delayMin, els.delayMax, els.loadTxt, els.txtFile]
+    .filter(Boolean)
+    .forEach(e => e.disabled = locked);
+  if (!locked) syncSerialControls();
   els.start.disabled = locked;
   els.stop.disabled = !locked;
   els.rescan.disabled = !locked;
@@ -343,7 +361,7 @@ async function run() {
     if (!Number.isInteger(start) || start < 1 || start > list.length) {
       throw new Error(`Chọn số prompt bắt đầu từ 1 đến ${list.length} trong danh sách đầy đủ.`);
     }
-    ctx = { offset: start - 1, tabId: tab.id, batchId: crypto.randomUUID(), queue: new FlowQueue(list.slice(start - 1), els.concurrency.value) };
+    ctx = { offset: start - 1, serialStart: getSerialStart(), tabId: tab.id, batchId: crypto.randomUUID(), queue: new FlowQueue(list.slice(start - 1), els.concurrency.value) };
     currentRun = ctx;
     ctx.ownerPort = chrome.runtime.connect?.({ name: `auto-flow-run:${ctx.batchId}` });
     items = ctx.queue.items;
@@ -375,7 +393,8 @@ async function run() {
         }
         if (result.status === 'done' && result.src && ctx.queue.finish(item.id, 'downloading')) {
           // Generation succeeds once. A download failure must never regenerate this image.
-          const task = downloadImage(result.src, item.serial, item.prompt, tab.id)
+          const fileSerial = ctx.serialStart + item.serial - 1;
+          const task = downloadImage(result.src, fileSerial, item.prompt, tab.id)
             .then(filename => { item.status = 'done'; item.filename = filename; })
             .catch(e => {
               item.status = 'error'; item.error = 'Ảnh đã tạo nhưng tải lỗi: ' + e.message;
@@ -478,9 +497,22 @@ els.prompts.addEventListener("input", () => {
   refreshCount();
   saveSettings();
 });
-[els.firstPrompt, els.folder, els.serial, els.concurrency, els.delayMin, els.delayMax].forEach((el) =>
+[els.firstPrompt, els.folder, els.concurrency, els.delayMin, els.delayMax].forEach((el) =>
   el.addEventListener("change", saveSettings)
 );
+els.serial?.addEventListener("change", () => {
+  syncSerialControls();
+  saveSettings();
+});
+els.serialStart?.addEventListener("change", () => {
+  els.serialStart.value = String(getSerialStart());
+  saveSettings();
+});
+els.serialRandom?.addEventListener("click", () => {
+  if (!els.serialStart || els.serialRandom.disabled) return;
+  els.serialStart.value = String(Math.floor(100 + Math.random() * 900));
+  saveSettings();
+});
 els.loadTxt.addEventListener("click", () => els.txtFile.click());
 els.txtFile.addEventListener("change", (e) => {
   const f = e.target.files[0];
